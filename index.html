@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rezepte">
+<meta name="theme-color" content="#2f7d4f">
+<title>Rezepte & Einkauf</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root { --gruen:#2f7d4f; --hell:#f4f7f5; --text:#1d2a22; --grau:#6b7a70; --rand:#dbe4de; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,system-ui,Segoe UI,sans-serif; background:var(--hell); color:var(--text); }
+  header { background:var(--gruen); color:#fff; padding:14px 16px; padding-top:calc(14px + env(safe-area-inset-top)); display:flex; justify-content:space-between; align-items:center; }
+  header h1 { margin:0; font-size:1.2rem; }
+  nav { display:flex; background:#fff; border-bottom:1px solid var(--rand); position:sticky; top:0; z-index:5; }
+  nav button { flex:1; padding:14px 8px; border:0; background:none; font-size:1rem; color:var(--grau); border-bottom:3px solid transparent; cursor:pointer; }
+  nav button.aktiv { color:var(--gruen); border-bottom-color:var(--gruen); font-weight:600; }
+  main { max-width:760px; margin:0 auto; padding:16px; padding-bottom:calc(40px + env(safe-area-inset-bottom)); }
+  .karte { background:#fff; border:1px solid var(--rand); border-radius:12px; padding:14px; margin-bottom:12px; }
+  .karte h3 { margin:0 0 4px; }
+  .klein { color:var(--grau); font-size:.9rem; }
+  input, textarea, select { width:100%; padding:11px; border:1px solid var(--rand); border-radius:8px; font:inherit; background:#fff; }
+  textarea { min-height:110px; }
+  label { display:block; margin:12px 0 4px; font-weight:600; font-size:.95rem; }
+  .knopf { background:var(--gruen); color:#fff; border:0; border-radius:8px; padding:12px 16px; font:inherit; font-weight:600; cursor:pointer; }
+  .knopf.zweit { background:#fff; color:var(--gruen); border:1px solid var(--gruen); }
+  .knopf.rot { background:#fff; color:#b3261e; border:1px solid #b3261e; }
+  .zeile { display:flex; gap:8px; align-items:center; margin-bottom:8px; }
+  .zeile .menge { flex:0 0 22%; } .zeile .einheit { flex:0 0 20%; } .zeile .name { flex:1; }
+  .versteckt { display:none !important; }
+  #anmeldung { max-width:420px; margin:12vh auto; padding:0 16px; }
+  #meldung { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#1d2a22; color:#fff; padding:10px 16px; border-radius:20px; opacity:0; transition:opacity .25s; pointer-events:none; z-index:20; }
+  #meldung.an { opacity:1; }
+</style>
+</head>
+<body>
+
+<!-- Anmeldung per Haushaltscode -->
+<div id="anmeldung">
+  <div class="karte">
+    <h2>Rezepte & Einkauf</h2>
+    <p class="klein">Gebt auf beiden Geräten denselben Haushaltscode ein. Wählt ihn lang und zufällig, mindestens 12 Zeichen.</p>
+    <label for="codeFeld">Haushaltscode</label>
+    <input id="codeFeld" type="password" autocomplete="off" autocapitalize="off" placeholder="z. B. blaue-katze-tisch-4821">
+    <p><button class="knopf" id="codeKnopf">Los geht's</button></p>
+  </div>
+</div>
+
+<!-- Hauptansicht -->
+<div id="app" class="versteckt">
+  <header><h1>Rezepte & Einkauf</h1><button class="knopf zweit" id="abmelden">Abmelden</button></header>
+  <nav>
+    <button data-tab="rezepte" class="aktiv">Rezepte</button>
+    <button data-tab="einkauf">Einkauf</button>
+  </nav>
+  <main>
+
+    <!-- Reiter Rezepte -->
+    <section id="tab-rezepte">
+      <div id="rezeptListe">
+        <p><input id="suche" type="search" placeholder="Rezept suchen"></p>
+        <p><button class="knopf" id="neuesRezept">+ Neues Rezept</button></p>
+        <div id="rezepteKarten"></div>
+      </div>
+
+      <div id="rezeptDetail" class="versteckt"></div>
+
+      <div id="rezeptFormular" class="versteckt">
+        <div class="karte">
+          <h2 id="formTitel">Neues Rezept</h2>
+          <label for="fTitel">Titel</label>
+          <input id="fTitel" placeholder="z. B. Spaghetti Aglio e Olio">
+          <label for="fPortionen">Portionen</label>
+          <input id="fPortionen" type="number" min="1" value="4">
+          <label>Zutaten</label>
+          <div id="zutatenZeilen"></div>
+          <button class="knopf zweit" id="zutatDazu" type="button">+ Zutat</button>
+          <label for="fAnleitung">Zubereitung</label>
+          <textarea id="fAnleitung" placeholder="Schritte oder Stichpunkte"></textarea>
+          <label for="fNotizen">Notizen (optional)</label>
+          <textarea id="fNotizen" style="min-height:60px" placeholder="z. B. Quelle, Tipps"></textarea>
+          <p>
+            <button class="knopf" id="speichern">Speichern</button>
+            <button class="knopf zweit" id="abbrechen">Abbrechen</button>
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Reiter Einkauf -->
+    <section id="tab-einkauf" class="versteckt">
+      <div class="karte">
+        <label for="neuName" style="margin-top:0">Artikel hinzufügen</label>
+        <div class="zeile">
+          <input class="menge" id="neuMenge" type="number" step="any" min="0" placeholder="Menge">
+          <input class="einheit" id="neuEinheit" placeholder="Einheit">
+          <input class="name" id="neuName" placeholder="z. B. Milch">
+        </div>
+        <button class="knopf" id="artikelDazu">Hinzufügen</button>
+      </div>
+      <div id="einkaufListe"></div>
+      <p><button class="knopf zweit" id="erledigteWeg">Erledigte entfernen</button></p>
+    </section>
+
+  </main>
+</div>
+<div id="meldung"></div>
+
+<script>
+// ===== Verbindung zur Datenbank =====
+const SUPABASE_URL = 'https://ssvgfvdbohxxjsbvzvjx.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_uSQvjbEWaTwvPIFitTdObw_vdm9djoY';
+
+let haushalt = localStorage.getItem('haushaltscode') || '';
+let db = null;
+
+function verbinden() {
+  // Der Haushaltscode geht bei jeder Anfrage als Header mit.
+  db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+    global: { headers: { 'x-household': haushalt } }
+  });
+}
+
+function zeigeMeldung(text) {
+  const m = document.getElementById('meldung');
+  m.textContent = text; m.classList.add('an');
+  setTimeout(() => m.classList.remove('an'), 2200);
+}
+
+function esc(t) {
+  return String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function zutatText(z) {
+  const menge = z.amount ? (Math.round(z.amount * 100) / 100) : '';
+  return [menge, z.unit, z.name].filter(x => x !== '' && x != null).join(' ');
+}
+
+// ===== Anmeldung =====
+function starten() {
+  verbinden();
+  document.getElementById('anmeldung').classList.add('versteckt');
+  document.getElementById('app').classList.remove('versteckt');
+  rezepteLaden();
+  rezepteLive();
+  einkaufStarten();
+}
+
+document.getElementById('codeKnopf').onclick = () => {
+  const c = document.getElementById('codeFeld').value.trim();
+  if (c.length < 8) { zeigeMeldung('Der Code ist zu kurz (mindestens 8 Zeichen).'); return; }
+  haushalt = c; localStorage.setItem('haushaltscode', c); starten();
+};
+
+document.getElementById('abmelden').onclick = () => {
+  localStorage.removeItem('haushaltscode'); location.reload();
+};
+
+// ===== Reiter wechseln =====
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.remove('aktiv'));
+  b.classList.add('aktiv');
+  ['rezepte', 'einkauf'].forEach(t =>
+    document.getElementById('tab-' + t).classList.toggle('versteckt', t !== b.dataset.tab));
+});
+
+// ===== Rezepte =====
+let rezepte = [];
+let bearbeiteId = null;
+
+async function rezepteLaden() {
+  const { data, error } = await db.from('recipes').select('*').order('created_at', { ascending: false });
+  if (error) { zeigeMeldung('Laden fehlgeschlagen: ' + error.message); return; }
+  rezepte = data || [];
+  rezepteZeigen();
+}
+
+function rezepteLive() {
+  db.channel('rezepte-live')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'recipes' }, () => rezepteLaden())
+    .subscribe();
+}
+
+function rezepteZeigen() {
+  const q = document.getElementById('suche').value.trim().toLowerCase();
+  const liste = rezepte.filter(r =>
+    !q || r.title.toLowerCase().includes(q) ||
+    (r.ingredients || []).some(z => (z.name || '').toLowerCase().includes(q)));
+  const box = document.getElementById('rezepteKarten');
+  if (!liste.length) {
+    box.innerHTML = '<p class="klein">' + (rezepte.length ? 'Nichts gefunden.' : 'Noch keine Rezepte. Tippe auf "Neues Rezept".') + '</p>';
+    return;
+  }
+  box.innerHTML = liste.map(r => `
+    <div class="karte" data-id="${r.id}" style="cursor:pointer">
+      <h3>${esc(r.title)}</h3>
+      <div class="klein">${r.servings} Portionen · ${(r.ingredients || []).length} Zutaten</div>
+    </div>`).join('');
+  box.querySelectorAll('.karte').forEach(k => k.onclick = () => rezeptOeffnen(k.dataset.id));
+}
+
+function ansicht(welche) {
+  ['rezeptListe', 'rezeptDetail', 'rezeptFormular'].forEach(id =>
+    document.getElementById(id).classList.toggle('versteckt', id !== welche));
+  window.scrollTo(0, 0);
+}
+
+function rezeptOeffnen(id) {
+  const r = rezepte.find(x => x.id === id);
+  if (!r) return;
+  const zutaten = (r.ingredients || []).map(z => '<li>' + esc(zutatText(z)) + '</li>').join('');
+  document.getElementById('rezeptDetail').innerHTML = `
+    <p><button class="knopf zweit" id="zurueck">← Zurück</button></p>
+    <div class="karte">
+      <h2>${esc(r.title)}</h2>
+      <p class="klein">${r.servings} Portionen</p>
+      <h3>Zutaten</h3><ul>${zutaten}</ul>
+      ${r.instructions ? '<h3>Zubereitung</h3><p style="white-space:pre-wrap">' + esc(r.instructions) + '</p>' : ''}
+      ${r.notes ? '<h3>Notizen</h3><p style="white-space:pre-wrap">' + esc(r.notes) + '</p>' : ''}
+      <p>
+        <button class="knopf" id="aufListe">Auf die Einkaufsliste</button>
+        <button class="knopf zweit" id="bearbeiten">Bearbeiten</button>
+        <button class="knopf rot" id="loeschen">Löschen</button>
+      </p>
+    </div>`;
+  document.getElementById('zurueck').onclick = () => ansicht('rezeptListe');
+  document.getElementById('bearbeiten').onclick = () => formularOeffnen(r);
+  document.getElementById('loeschen').onclick = async () => {
+    if (!confirm('Rezept wirklich löschen?')) return;
+    const { error } = await db.from('recipes').delete().eq('id', r.id);
+    if (error) { zeigeMeldung('Löschen fehlgeschlagen'); return; }
+    zeigeMeldung('Gelöscht'); ansicht('rezeptListe'); rezepteLaden();
+  };
+  document.getElementById('aufListe').onclick = () => aufListeSetzen(r);
+  ansicht('rezeptDetail');
+}
+
+function zutatZeile(z = {}) {
+  const d = document.createElement('div');
+  d.className = 'zeile';
+  d.innerHTML = `
+    <input class="menge" type="number" step="any" min="0" placeholder="Menge" value="${z.amount ?? ''}">
+    <input class="einheit" placeholder="Einheit" value="${esc(z.unit || '')}">
+    <input class="name" placeholder="Zutat" value="${esc(z.name || '')}">
+    <button class="knopf rot" type="button" aria-label="Zeile entfernen">×</button>`;
+  d.querySelector('button').onclick = () => d.remove();
+  document.getElementById('zutatenZeilen').appendChild(d);
+}
+
+function formularOeffnen(r = null) {
+  bearbeiteId = r ? r.id : null;
+  document.getElementById('formTitel').textContent = r ? 'Rezept bearbeiten' : 'Neues Rezept';
+  document.getElementById('fTitel').value = r ? r.title : '';
+  document.getElementById('fPortionen').value = r ? r.servings : 4;
+  document.getElementById('fAnleitung').value = r ? (r.instructions || '') : '';
+  document.getElementById('fNotizen').value = r ? (r.notes || '') : '';
+  document.getElementById('zutatenZeilen').innerHTML = '';
+  const zs = r && r.ingredients && r.ingredients.length ? r.ingredients : [{}, {}, {}];
+  zs.forEach(z => zutatZeile(z));
+  ansicht('rezeptFormular');
+}
+
+async function rezeptSpeichern() {
+  const titel = document.getElementById('fTitel').value.trim();
+  if (!titel) { zeigeMeldung('Bitte einen Titel eingeben.'); return; }
+  const zutaten = [...document.querySelectorAll('#zutatenZeilen .zeile')].map(z => {
+    const m = z.querySelector('.menge').value;
+    return {
+      amount: m === '' ? null : parseFloat(m),
+      unit: z.querySelector('.einheit').value.trim(),
+      name: z.querySelector('.name').value.trim()
+    };
+  }).filter(z => z.name);
+  const satz = {
+    household: haushalt,
+    title: titel,
+    servings: parseInt(document.getElementById('fPortionen').value) || 4,
+    ingredients: zutaten,
+    instructions: document.getElementById('fAnleitung').value,
+    notes: document.getElementById('fNotizen').value
+  };
+  const { error } = bearbeiteId
+    ? await db.from('recipes').update(satz).eq('id', bearbeiteId)
+    : await db.from('recipes').insert(satz);
+  if (error) { zeigeMeldung('Speichern fehlgeschlagen: ' + error.message); return; }
+  zeigeMeldung('Gespeichert');
+  ansicht('rezeptListe');
+  rezepteLaden();
+}
+
+document.getElementById('neuesRezept').onclick = () => formularOeffnen();
+document.getElementById('zutatDazu').onclick = () => zutatZeile();
+document.getElementById('speichern').onclick = rezeptSpeichern;
+document.getElementById('abbrechen').onclick = () => ansicht('rezeptListe');
+document.getElementById('suche').oninput = rezepteZeigen;
+
+// ===== Einkaufsliste =====
+let einkauf = [];
+let gemerkt = {};   // vom Haushalt gemerkte Abteilungen
+
+const ABTEILUNGEN = ['Obst & Gemüse', 'Brot & Backwaren', 'Milch & Eier', 'Fleisch & Fisch',
+  'Tiefkühl', 'Nudeln, Reis & Konserven', 'Gewürze & Öle', 'Getränke', 'Haushalt & Drogerie', 'Sonstiges'];
+
+// Stichwörter pro Abteilung (Kleinschreibung, Teilwort reicht)
+const STICHWORTE = {
+  'Obst & Gemüse': ['apfel','äpfel','banane','birne','zitrone','limette','orange','beere','erdbeere','himbeere','traube','tomate','gurke','paprika','zwiebel','knoblauch','kartoffel','karotte','möhre','salat','spinat','brokkoli','zucchini','aubergine','pilz','champignon','lauch','porree','sellerie','kohl','mais','avocado','ingwer','petersilie','basilikum','schnittlauch','koriander','minze','dill','thymian','rosmarin','frühlingszwiebel','kürbis','fenchel','radieschen','rucola','mango','ananas','melone'],
+  'Brot & Backwaren': ['brot','brötchen','toast','baguette','tortilla','wrap','fladenbrot','croissant','hefe','paniermehl','semmel'],
+  'Milch & Eier': ['milch','sahne','schmand','joghurt','quark','butter','käse','parmesan','mozzarella','feta','gouda','frischkäse','mascarpone','ricotta','ei ','eier','crème fraîche','creme fraiche','skyr','schlagsahne'],
+  'Fleisch & Fisch': ['hack','hähnchen','huhn','pute','rind','schwein','speck','schinken','wurst','salami','lachs','thunfisch','garnele','fisch','steak','filet','bacon','gyros'],
+  'Tiefkühl': ['tiefkühl','tk-','eis ','erbsen tk','pizza tk'],
+  'Nudeln, Reis & Konserven': ['nudel','spaghetti','penne','fusilli','tagliatelle','lasagne','reis','couscous','bulgur','linsen','bohnen','kichererbsen','dose','passiert','tomatenmark','mehl','zucker','haferflocken','müsli','kokosmilch','brühe','fond','nüsse','mandel','honig','marmelade','senf','ketchup','sojasauce','sojasoße','essig','tomaten gehackt'],
+  'Gewürze & Öle': ['salz','pfeffer','öl','olivenöl','paprikapulver','curry','kreuzkümmel','kümmel','zimt','muskat','oregano','chili','kurkuma','gewürz','vanille','backpulver','natron','lorbeer','koriandersamen','sesam'],
+  'Getränke': ['wasser','saft','cola','bier','wein','limonade','tee','kaffee','sprudel'],
+  'Haushalt & Drogerie': ['spülmittel','müllbeutel','küchenrolle','toilettenpapier','waschmittel','zahnpasta','shampoo','seife','alufolie','backpapier','frischhaltefolie']
+};
+
+function abteilungFuer(name) {
+  const n = (name || '').toLowerCase().trim();
+  if (gemerkt[n]) return gemerkt[n];
+  // Längere, genauere Stichwörter zuerst prüfen
+  const treffer = [];
+  for (const [abt, liste] of Object.entries(STICHWORTE))
+    for (const w of liste) if (n.includes(w)) treffer.push([w.length, abt]);
+  if (treffer.length) { treffer.sort((a, b) => b[0] - a[0]); return treffer[0][1]; }
+  return 'Sonstiges';
+}
+
+async function einkaufLaden() {
+  const { data, error } = await db.from('shopping_items').select('*').order('created_at');
+  if (error) { zeigeMeldung('Liste laden fehlgeschlagen: ' + error.message); return; }
+  einkauf = data || [];
+  einkaufZeigen();
+}
+
+async function gemerktLaden() {
+  const { data } = await db.from('department_memory').select('*');
+  gemerkt = {};
+  (data || []).forEach(x => gemerkt[x.name] = x.department);
+}
+
+function einkaufZeigen() {
+  const box = document.getElementById('einkaufListe');
+  if (!einkauf.length) { box.innerHTML = '<p class="klein">Die Liste ist leer.</p>'; return; }
+  const gruppen = {};
+  einkauf.forEach(a => (gruppen[a.department] = gruppen[a.department] || []).push(a));
+  const reihenfolge = ABTEILUNGEN.concat(Object.keys(gruppen).filter(k => !ABTEILUNGEN.includes(k)));
+  box.innerHTML = reihenfolge.filter(k => gruppen[k]).map(k => `
+    <div class="karte">
+      <h3>${esc(k)}</h3>
+      ${gruppen[k].map(a => `
+        <div class="zeile" style="margin:6px 0">
+          <input type="checkbox" style="width:24px;height:24px" data-haken="${a.id}" ${a.checked ? 'checked' : ''}>
+          <span style="flex:1;${a.checked ? 'text-decoration:line-through;color:var(--grau)' : ''}">${esc(zutatText(a))}${a.recipe_title ? ' <span class="klein">(' + esc(a.recipe_title) + ')</span>' : ''}</span>
+          <select data-abt="${a.id}" style="flex:0 0 40%" aria-label="Abteilung">
+            ${ABTEILUNGEN.map(x => `<option ${x === a.department ? 'selected' : ''}>${esc(x)}</option>`).join('')}
+          </select>
+          <button class="knopf rot" data-weg="${a.id}" aria-label="Entfernen">×</button>
+        </div>`).join('')}
+    </div>`).join('');
+  box.querySelectorAll('[data-haken]').forEach(c => c.onchange = async () => {
+    await db.from('shopping_items').update({ checked: c.checked }).eq('id', c.dataset.haken);
+  });
+  box.querySelectorAll('[data-weg]').forEach(b => b.onclick = async () => {
+    await db.from('shopping_items').delete().eq('id', b.dataset.weg);
+  });
+  box.querySelectorAll('[data-abt]').forEach(s => s.onchange = async () => {
+    const a = einkauf.find(x => x.id === s.dataset.abt);
+    await db.from('shopping_items').update({ department: s.value }).eq('id', a.id);
+    // Abteilung für diese Zutat merken
+    const n = a.name.toLowerCase().trim();
+    gemerkt[n] = s.value;
+    await db.from('department_memory').upsert({ household: haushalt, name: n, department: s.value });
+  });
+}
+
+// Artikel hinzufügen: gleiche Zutat mit gleicher Einheit wird zusammengezählt
+async function artikelHinzufuegen(name, menge, einheit, rezeptTitel = '') {
+  name = name.trim();
+  if (!name) return;
+  einheit = (einheit || '').trim();
+  const gleich = einkauf.find(a => !a.checked &&
+    a.name.toLowerCase() === name.toLowerCase() &&
+    (a.unit || '').toLowerCase() === einheit.toLowerCase());
+  if (gleich && (gleich.amount != null) && (menge != null)) {
+    const titel = rezeptTitel && !(gleich.recipe_title || '').includes(rezeptTitel)
+      ? ((gleich.recipe_title ? gleich.recipe_title + ', ' : '') + rezeptTitel) : gleich.recipe_title;
+    await db.from('shopping_items').update({ amount: gleich.amount + menge, recipe_title: titel }).eq('id', gleich.id);
+    await einkaufLaden();
+    return;
+  }
+  await db.from('shopping_items').insert({
+    household: haushalt, name, amount: menge, unit: einheit,
+    department: abteilungFuer(name), recipe_title: rezeptTitel
+  });
+  await einkaufLaden();
+}
+
+// Von der Rezeptansicht aus: alle Zutaten auf die Liste, mit wählbarer Portionszahl
+async function aufListeSetzen(r) {
+  const eingabe = prompt('Für wie viele Portionen? (Rezept: ' + r.servings + ')', r.servings);
+  if (eingabe === null) return;
+  const wunsch = parseFloat(String(eingabe).replace(',', '.'));
+  if (!wunsch || wunsch <= 0) { zeigeMeldung('Ungültige Portionszahl.'); return; }
+  const faktor = wunsch / r.servings;
+  for (const z of (r.ingredients || [])) {
+    const menge = z.amount != null ? Math.round(z.amount * faktor * 100) / 100 : null;
+    await artikelHinzufuegen(z.name, menge, z.unit, r.title);
+  }
+  zeigeMeldung('Zutaten auf der Liste');
+}
+
+document.getElementById('artikelDazu').onclick = async () => {
+  const m = document.getElementById('neuMenge').value;
+  await artikelHinzufuegen(document.getElementById('neuName').value,
+    m === '' ? null : parseFloat(m), document.getElementById('neuEinheit').value);
+  ['neuMenge', 'neuEinheit', 'neuName'].forEach(id => document.getElementById(id).value = '');
+};
+
+document.getElementById('erledigteWeg').onclick = async () => {
+  await db.from('shopping_items').delete().eq('checked', true);
+  einkaufLaden();
+};
+
+async function einkaufStarten() {
+  await gemerktLaden();
+  await einkaufLaden();
+  db.channel('einkauf-live')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'shopping_items' }, () => einkaufLaden())
+    .subscribe();
+}
+
+// Wenn der Code schon gespeichert ist, direkt starten
+if (haushalt) starten();
+</script>
+</body>
+</html>
