@@ -5,21 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Rezepte">
-<meta name="theme-color" content="#2f7d4f">
+<meta name="theme-color" content="#111111">
 <title>Rezepte & Einkauf</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
-  :root { --gruen:#2f7d4f; --hell:#f4f7f5; --text:#1d2a22; --grau:#6b7a70; --rand:#dbe4de; }
+  /* Farben: --gruen ist die Hauptfarbe (jetzt schwarz), --blau färbt Überschriften und Reiter */
+  :root { --gruen:#111111; --blau:#1f5fbf; --hell:#f4f6f8; --text:#1d2a22; --grau:#6b7580; --rand:#dde2e8; }
   * { box-sizing:border-box; }
   body { margin:0; font-family:-apple-system,system-ui,Segoe UI,sans-serif; background:var(--hell); color:var(--text); }
   header { background:var(--gruen); color:#fff; padding:14px 16px; padding-top:calc(14px + env(safe-area-inset-top)); display:flex; justify-content:space-between; align-items:center; }
-  header h1 { margin:0; font-size:1.2rem; }
+  header h1 { margin:0; font-size:1.2rem; color:#fff; }
   nav { display:flex; background:#fff; border-bottom:1px solid var(--rand); position:sticky; top:0; z-index:5; }
-  nav button { flex:1; padding:14px 8px; border:0; background:none; font-size:1rem; color:var(--grau); border-bottom:3px solid transparent; cursor:pointer; }
-  nav button.aktiv { color:var(--gruen); border-bottom-color:var(--gruen); font-weight:600; }
+  nav button { flex:1; padding:14px 8px; border:0; background:none; font-size:1rem; color:var(--blau); border-bottom:3px solid transparent; cursor:pointer; }
+  nav button.aktiv { color:var(--blau); border-bottom-color:var(--blau); font-weight:600; }
   main { max-width:760px; margin:0 auto; padding:16px; padding-bottom:calc(40px + env(safe-area-inset-bottom)); }
+  h2 { color:var(--blau); }
   .karte { background:#fff; border:1px solid var(--rand); border-radius:12px; padding:14px; margin-bottom:12px; }
-  .karte h3 { margin:0 0 4px; }
+  .karte h3 { margin:0 0 4px; color:var(--blau); }
   .klein { color:var(--grau); font-size:.9rem; }
   input, textarea, select { width:100%; padding:11px; border:1px solid var(--rand); border-radius:8px; font:inherit; background:#fff; }
   textarea { min-height:110px; }
@@ -27,6 +29,7 @@
   .knopf { background:var(--gruen); color:#fff; border:0; border-radius:8px; padding:12px 16px; font:inherit; font-weight:600; cursor:pointer; }
   .knopf.zweit { background:#fff; color:var(--gruen); border:1px solid var(--gruen); }
   .knopf.rot { background:#fff; color:#b3261e; border:1px solid #b3261e; }
+  header .knopf.zweit { background:#fff; color:var(--gruen); }
   .zeile { display:flex; gap:8px; align-items:center; margin-bottom:8px; }
   .zeile .menge { flex:0 0 22%; } .zeile .einheit { flex:0 0 20%; } .zeile .name { flex:1; }
   .zutat { border:1px solid var(--rand); border-radius:10px; padding:10px; margin-bottom:10px; background:#fafcfb; }
@@ -36,9 +39,14 @@
   .versteckt { display:none !important; }
   .bild { width:100%; max-height:260px; object-fit:cover; border-radius:10px; margin-bottom:10px; display:block; }
   .mini { width:64px; height:64px; object-fit:cover; border-radius:8px; flex:0 0 64px; }
+  .kachel { display:flex; align-items:center; gap:10px; width:100%; text-align:left; padding:10px 12px; margin:6px 0; border:1px solid var(--rand); border-radius:12px; background:#fff; font:inherit; color:var(--text); cursor:pointer; user-select:none; -webkit-user-select:none; }
+  .kachel .symbol { flex:0 0 40px; height:40px; display:flex; align-items:center; justify-content:center; font-size:1.7rem; background:var(--hell); border-radius:10px; }
+  .kachel .text { flex:1; } .kachel .text .klein { display:block; }
+  .kachel.erledigt { opacity:.6; background:var(--hell); }
+  .kachel.erledigt .text strong { text-decoration:line-through; font-weight:400; }
   .nummer { flex:0 0 32px; height:32px; border-radius:50%; background:var(--gruen); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700; }
   #anmeldung { max-width:420px; margin:12vh auto; padding:0 16px; }
-  #meldung { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#1d2a22; color:#fff; padding:10px 16px; border-radius:20px; opacity:0; transition:opacity .25s; pointer-events:none; z-index:20; }
+  #meldung { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:#111; color:#fff; padding:10px 16px; border-radius:20px; opacity:0; transition:opacity .25s; pointer-events:none; z-index:20; }
   #meldung.an { opacity:1; }
 </style>
 </head>
@@ -129,6 +137,7 @@
         </div>
         <button class="knopf" id="artikelDazu">Hinzufügen</button>
       </div>
+      <p class="klein">Tippe einen Artikel an, um ihn abzuhaken. Lange drücken, um die Abteilung zu ändern oder ihn zu löschen.</p>
       <div id="einkaufListe"></div>
       <p><button class="knopf zweit" id="erledigteWeg">Erledigte entfernen</button></p>
     </section>
@@ -607,39 +616,97 @@ async function gemerktLaden() {
   (data || []).forEach(x => gemerkt[x.name] = x.department);
 }
 
+// Symbole: erst nach Produkt-Stichwort, sonst nach Abteilung
+const ABT_SYMBOL = {
+  'Obst & Gemüse': '🥦', 'Brot & Backwaren': '🍞', 'Milch & Eier': '🥛', 'Fleisch & Fisch': '🥩',
+  'Tiefkühl': '🧊', 'Nudeln, Reis & Konserven': '🥫', 'Gewürze & Öle': '🧂', 'Getränke': '🥤',
+  'Haushalt & Drogerie': '🧴', 'Sonstiges': '🛒'
+};
+const PRODUKT_SYMBOL = [
+  ['tomate','🍅'],['gurke','🥒'],['paprika','🫑'],['zwiebel','🧅'],['knoblauch','🧄'],['kartoffel','🥔'],
+  ['karotte','🥕'],['möhre','🥕'],['salat','🥬'],['brokkoli','🥦'],['pilz','🍄'],['champignon','🍄'],
+  ['mais','🌽'],['avocado','🥑'],['zitrone','🍋'],['limette','🍋'],['apfel','🍎'],['äpfel','🍎'],
+  ['banane','🍌'],['birne','🍐'],['erdbeere','🍓'],['traube','🍇'],['orange','🍊'],['ananas','🍍'],
+  ['mango','🥭'],['melone','🍈'],['aubergine','🍆'],['brot','🍞'],['brötchen','🥖'],['baguette','🥖'],
+  ['croissant','🥐'],['toast','🍞'],['milch','🥛'],['käse','🧀'],['parmesan','🧀'],['mozzarella','🧀'],
+  ['butter','🧈'],['eier','🥚'],['ei ','🥚'],['joghurt','🥛'],['hähnchen','🍗'],['huhn','🍗'],
+  ['rind','🥩'],['steak','🥩'],['speck','🥓'],['bacon','🥓'],['wurst','🌭'],['schinken','🥓'],
+  ['lachs','🐟'],['fisch','🐟'],['thunfisch','🐟'],['garnele','🦐'],['spaghetti','🍝'],['nudel','🍝'],
+  ['penne','🍝'],['reis','🍚'],['honig','🍯'],['kaffee','☕'],['tee','🍵'],['wasser','💧'],['wein','🍷'],
+  ['bier','🍺'],['saft','🧃'],['salz','🧂'],['pfeffer','🧂'],['olivenöl','🫒'],['zucker','🍬'],
+  ['mehl','🌾'],['schokolade','🍫'],['nüsse','🥜'],['bohnen','🫘'],['linsen','🫘'],['kichererbsen','🫘']
+];
+function symbolFuer(a) {
+  const n = (a.name || '').toLowerCase() + ' ';
+  for (const [w, s] of PRODUKT_SYMBOL) if (n.includes(w)) return s;
+  return ABT_SYMBOL[a.department] || '🛒';
+}
+
+function kachelHtml(a) {
+  return `
+    <button class="kachel ${a.checked ? 'erledigt' : ''}" data-kachel="${a.id}" aria-label="${esc(a.name)}: ${a.checked ? 'zurück auf die Liste' : 'als eingekauft markieren'}">
+      <span class="symbol">${symbolFuer(a)}</span>
+      <span class="text"><strong>${esc(zutatText(a))}</strong>${a.recipe_title ? '<span class="klein">' + esc(a.recipe_title) + '</span>' : ''}</span>
+    </button>`;
+}
+
 function einkaufZeigen() {
   const box = document.getElementById('einkaufListe');
   if (!einkauf.length) { box.innerHTML = '<p class="klein">Die Liste ist leer.</p>'; return; }
+  const offen = einkauf.filter(a => !a.checked);
+  const erledigt = einkauf.filter(a => a.checked);
   const gruppen = {};
-  einkauf.forEach(a => (gruppen[a.department] = gruppen[a.department] || []).push(a));
+  offen.forEach(a => (gruppen[a.department] = gruppen[a.department] || []).push(a));
   const reihenfolge = ABTEILUNGEN.concat(Object.keys(gruppen).filter(k => !ABTEILUNGEN.includes(k)));
-  box.innerHTML = reihenfolge.filter(k => gruppen[k]).map(k => `
+  let html = reihenfolge.filter(k => gruppen[k]).map(k => `
     <div class="karte">
       <h3>${esc(k)}</h3>
-      ${gruppen[k].map(a => `
-        <div class="zeile" style="margin:6px 0">
-          <input type="checkbox" style="width:24px;height:24px" data-haken="${a.id}" ${a.checked ? 'checked' : ''}>
-          <span style="flex:1;${a.checked ? 'text-decoration:line-through;color:var(--grau)' : ''}">${esc(zutatText(a))}${a.recipe_title ? ' <span class="klein">(' + esc(a.recipe_title) + ')</span>' : ''}</span>
-          <select data-abt="${a.id}" style="flex:0 0 40%" aria-label="Abteilung">
-            ${ABTEILUNGEN.map(x => `<option ${x === a.department ? 'selected' : ''}>${esc(x)}</option>`).join('')}
-          </select>
-          <button class="knopf rot" data-weg="${a.id}" aria-label="Entfernen">×</button>
-        </div>`).join('')}
+      ${gruppen[k].map(kachelHtml).join('')}
     </div>`).join('');
-  box.querySelectorAll('[data-haken]').forEach(c => c.onchange = async () => {
-    await db.from('shopping_items').update({ checked: c.checked }).eq('id', c.dataset.haken);
+  if (!offen.length) html = '<p class="klein">Alles eingekauft.</p>';
+  if (erledigt.length) {
+    html += `
+    <div class="karte">
+      <h3>Schon eingekauft (${erledigt.length})</h3>
+      ${erledigt.map(kachelHtml).join('')}
+    </div>`;
+  }
+  box.innerHTML = html;
+
+  box.querySelectorAll('[data-kachel]').forEach(k => {
+    const artikel = () => einkauf.find(x => x.id === k.dataset.kachel);
+    let timer = null, lang = false;
+    // Kurz tippen: abhaken oder zurückholen. Lange drücken: Abteilung ändern oder löschen.
+    k.addEventListener('click', async () => {
+      if (lang) { lang = false; return; }
+      const a = artikel(); if (!a) return;
+      a.checked = !a.checked;       // sofort umsortieren, dann speichern
+      einkaufZeigen();
+      await db.from('shopping_items').update({ checked: a.checked }).eq('id', a.id);
+    });
+    const start = () => { timer = setTimeout(() => { timer = null; lang = true; kachelMenue(artikel()); }, 600); };
+    const stop = () => { if (timer) { clearTimeout(timer); timer = null; } };
+    k.addEventListener('touchstart', start, { passive: true });
+    k.addEventListener('touchend', stop);
+    k.addEventListener('touchmove', stop);
+    k.addEventListener('contextmenu', e => { e.preventDefault(); lang = true; kachelMenue(artikel()); });
   });
-  box.querySelectorAll('[data-weg]').forEach(b => b.onclick = async () => {
-    await db.from('shopping_items').delete().eq('id', b.dataset.weg);
-  });
-  box.querySelectorAll('[data-abt]').forEach(s => s.onchange = async () => {
-    const a = einkauf.find(x => x.id === s.dataset.abt);
-    await db.from('shopping_items').update({ department: s.value }).eq('id', a.id);
-    // Abteilung für diese Zutat merken
-    const n = a.name.toLowerCase().trim();
-    gemerkt[n] = s.value;
-    await db.from('department_memory').upsert({ household: haushalt, name: n, department: s.value });
-  });
+}
+
+// Abteilung ändern oder Artikel löschen (Nummer eingeben, 0 löscht)
+async function kachelMenue(a) {
+  if (!a) return;
+  const wahl = prompt('Abteilung für "' + a.name + '" wählen (Nummer) oder 0 zum Löschen:\n' +
+    ABTEILUNGEN.map((x, i) => (i + 1) + ' = ' + x).join('\n'));
+  if (wahl === null) return;
+  const nr = parseInt(wahl);
+  if (nr === 0) { await db.from('shopping_items').delete().eq('id', a.id); return; }
+  if (!nr || nr < 1 || nr > ABTEILUNGEN.length) { zeigeMeldung('Ungültige Nummer.'); return; }
+  const abt = ABTEILUNGEN[nr - 1];
+  const n = a.name.toLowerCase().trim();
+  gemerkt[n] = abt;               // für künftige Einträge merken
+  await db.from('shopping_items').update({ department: abt }).eq('id', a.id);
+  await db.from('department_memory').upsert({ household: haushalt, name: n, department: abt });
 }
 
 // Artikel hinzufügen: gleiche Zutat mit gleicher Einheit wird zusammengezählt
