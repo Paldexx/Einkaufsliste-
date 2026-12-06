@@ -1,1 +1,19 @@
-https://ssvgfvdbohxxjsbvzvjx.supabase.co/rest/v1/recipes?select=id&limit=1
+name: Datenbank wachhalten
+
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Supabase anpingen
+        run: |
+          STATUS=$(curl -s -o /dev/null -w "%{http_code}" \
+            "https://ssvgfvdbohxxjsbvzvjx.supabase.co/rest/v1/recipes?select=id&limit=1" \
+            -H "apikey: sb_publishable_uSQvjbEWaTwvPIFitTdObw_vdm9djoY")
+          echo "Antwort von Supabase: $STATUS"
+          if [ "$STATUS" != "200" ]; then exit 1; fi
+          
